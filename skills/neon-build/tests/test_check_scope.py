@@ -106,6 +106,21 @@ class CheckScopeTests(unittest.TestCase):
         self.assertIn("outside.txt", rejected.stderr)
         self.assertEqual(accepted.returncode, 0, accepted.stderr)
 
+    def test_repo_given_as_subdirectory_checks_whole_worktree(self) -> None:
+        self.write("sub/new.py", "new\n")
+        self.write("other/o.py", "new\n")
+        allowlist = self.repo.parent / f"allowlist-{self._testMethodName}.txt"
+        allowlist.write_text("sub/new.py\n", encoding="utf-8")
+        self.addCleanup(allowlist.unlink, missing_ok=True)
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), "--repo", str(self.repo / "sub"), "--allowlist", str(allowlist)],
+            check=False, capture_output=True, text=True,
+        )
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("other/o.py", result.stderr)
+        self.assertNotIn("  new.py", result.stderr)
+
     def test_rejects_non_normalized_allowlist_path(self) -> None:
         result = self.check("../allowed.txt")
 

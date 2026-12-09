@@ -92,7 +92,7 @@ FAKE_AGY = textwrap.dedent("""\
     if env.get("FAKE_COMMIT"):
         subprocess.run(["git", "commit", "-q", "--allow-empty", "-m", "neon"], check=True)
     if "FAKE_STDOUT" in env:
-        sys.stdout.write(env["FAKE_STDOUT"])
+        sys.stdout.buffer.write(env["FAKE_STDOUT"].encode("utf-8", "surrogateescape"))
     else:
         json.dump({"status": env.get("FAKE_STATUS", "SUCCESS"), "response": "done",
                    "conversation_id": conv, "usage": {"thinking_tokens": 42}}, sys.stdout)
@@ -206,6 +206,16 @@ class MainTests(unittest.TestCase):
         self.assertEqual(self.run_main()[0], 2)
         self.brief.unlink()
         self.assertEqual(self.run_main()[0], 2)
+
+    def test_odd_agy_output_still_writes_the_line(self) -> None:
+        code, out = self.run_main(stdout='{"status": "SUCCESS", "usage": [], "response": "ok \udcff"}',
+                                  label="High")
+        self.assertEqual(code, 0)
+        self.assertIn("thinking_tokens=None", out)
+
+    def test_missing_workdir_is_2_not_5(self) -> None:
+        self.repo = Path(self.tmp.name) / "no-such-dir"
+        self.assertEqual(self.run_main(label="High")[0], 2)
 
     def test_dry_run_hides_prompt(self) -> None:
         code, out = self.run_main("--dry-run", "--thinking", "low")

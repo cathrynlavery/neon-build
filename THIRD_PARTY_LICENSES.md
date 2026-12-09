@@ -4,7 +4,8 @@ neon-build is MIT-licensed (see [LICENSE](LICENSE)).
 
 `skills/neon-build/scripts/check_scope.py` and its test come from
 [codex-build](https://github.com/cathrynlavery/codex-build), by the same author
-under the same MIT license. Nothing else is vendored.
+under the same MIT license, with one change: `--repo` resolves to the
+worktree's top level. Nothing else is vendored.
 
 neon-build runs tools you install and license separately:
 

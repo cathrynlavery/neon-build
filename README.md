@@ -16,10 +16,10 @@ finish -> full gate -> push -> one PR
 Coding agents say "done" whether or not they wrote anything. `agy` exits 0 and narrates success with an empty diff. So neon-build checks every claim the coder makes:
 
 - After every round, `scripts/neon_run.py` reads back which Neon level served it and fails if it was not the level you asked for.
-- The runner also fails if `HEAD` moves during a round, so Neon can't commit.
+- The runner also fails if `HEAD` moves during a round, so a commit by Neon can't slip through.
 - Each task has an exact allowlist, checked after Neon runs and again before the commit.
 - The orchestrator runs your tests itself. Red means no commit.
-- A failed round retries one thinking level up. Three failures on one task and the run stops and shows you the diff. The orchestrator never quietly takes over the coding.
+- A failed round retries one thinking level up. Three failures on one task and the run stops and shows you the diff. Apart from a build-breaking fix of five lines or fewer, named in the commit, the orchestrator never writes the code.
 - Runs survive a restart: task state, allowlists and the interfaces ledger live in the worktree's private Git directory.
 
 ## Requirements
@@ -32,7 +32,7 @@ Coding agents say "done" whether or not they wrote anything. `agy` exits 0 and n
 | Python 3.9+ | yes | the round runner and scope check (standard library only) |
 | `gh` or `glab` | no | opens the PR; otherwise you get a compare URL |
 
-Check you're ready before installing:
+Install agy with `brew install --cask antigravity-cli` (or from [antigravity.google](https://antigravity.google/product/antigravity-cli)) and sign in. Then check you're ready:
 
 ```bash
 agy --version && agy models | grep gemini-4-neon && agy usage
@@ -60,7 +60,8 @@ codex plugin add neon-build@neon-build
 
 ```bash
 git clone https://github.com/cathrynlavery/neon-build.git
-cp -R neon-build/skills/neon-build ~/.claude/skills/   # Codex: ~/.agents/skills/
+mkdir -p ~/.claude/skills   # Codex: ~/.agents/skills
+cp -R neon-build/skills/neon-build ~/.claude/skills/
 ```
 
 The skill folder is self-contained, so a plain copy works.
@@ -77,7 +78,7 @@ neon-build only runs when you call it. It spends Neon quota, so your agent will 
 
 In Codex, type `$` and pick neon-build, then give it the plan path.
 
-The plan is Markdown with tasks T1..Tn, each naming its files, what to build and its test command. A task can pin its own level with `Thinking: xhigh`. See [plan-example.md](skills/neon-build/references/plan-example.md). The agent shows you the task list before any code gets written.
+The plan is Markdown with tasks T1..Tn, each naming its files, what to build and its test command. A prose plan works too; the agent drafts the task list from it. A task can pin its own level with `Thinking: xhigh`. See [plan-example.md](skills/neon-build/references/plan-example.md). The agent shows you the task list before any code gets written.
 
 Thinking levels are `low`, `medium`, `high` (default) and `xhigh`. [agy.md](skills/neon-build/references/agy.md) has timings from real runs.
 
@@ -94,9 +95,9 @@ Thinking levels are `low`, `medium`, `high` (default) and `xhigh`. [agy.md](skil
 
 ## Know before you run it
 
-- **Neon runs with every permission approved.** The runner passes `--dangerously-skip-permissions` so rounds can run headless. `--sandbox` blocks Neon's shell from writing to `.git`, but agy's own file tools can write outside the repo. The brief tells Neon to stay in the repo and the orchestrator reviews every diff, but run it on a machine and account you're comfortable handing to an agent.
+- **Neon runs with every permission approved.** The runner passes `--dangerously-skip-permissions` so rounds can run headless. `--sandbox` blocks Neon's shell from writing to `.git`, but agy's own file tools can write outside the repo, and agy can retry a blocked command outside the sandbox. The brief tells Neon to stay in the repo and the orchestrator reviews every diff, but run it on a machine and account you're comfortable handing to an agent.
 - **The served-model check reads agy's private files.** It reads agy's conversation database first, then its log. A future agy release can change either. When both fail, the runner exits 6 and [agy.md](skills/neon-build/references/agy.md) shows the manual check.
-- **Every MCP server you have configured in agy starts on every round.** There's no per-run switch.
+- **Every MCP server you have configured in agy starts on every round,** outside the sandbox and with its tool calls auto-approved. There's no per-run switch, so turn off any server you don't want Neon to reach.
 - **Tested on macOS with agy 1.5.24.** CI runs the tests on Linux and macOS against a fake `agy`. Real rounds have only run on macOS.
 - **Codex as orchestrator needs one approval per round.** agy needs the network and writes under `~/.gemini`, which Codex's sandbox blocks by default.
 

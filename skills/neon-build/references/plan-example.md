@@ -21,10 +21,9 @@ Redis-backed so it works across instances.
 - Keep the response shape of every existing `2xx` endpoint.
 - Limiting stays on in production even when Redis is slow.
 
-## Test commands (the gate)
+## Full gate (before the PR)
 
-- Unit: `npm test -- src/ratelimit src/middleware`
-- Build: `npm run build`
+- `npm test && npm run build`
 
 ## Tasks
 
@@ -32,6 +31,7 @@ Redis-backed so it works across instances.
 
 - **Files:** `src/ratelimit/bucket.ts`, `src/ratelimit/bucket.test.ts`
 - **Thinking:** medium
+- **Test:** `npm test -- src/ratelimit/bucket`
 - **Do:** a pure token bucket (capacity, refill rate, `tryConsume`). No Redis,
   no HTTP.
 - **Done when:** tests cover refill over time, burst and exhaustion.
@@ -40,6 +40,7 @@ Redis-backed so it works across instances.
 
 - **Files:** `src/ratelimit/store.ts`, `src/ratelimit/store.test.ts`
 - **Depends on:** T1 (`Bucket`).
+- **Test:** `npm test -- src/ratelimit`
 - **Do:** save and load bucket state in Redis keyed by API key, with the client
   from `src/redis.ts`.
 - **Done when:** tests against an in-memory Redis cover the round trip and TTL
@@ -51,6 +52,7 @@ Redis-backed so it works across instances.
   `src/middleware/rate-limit.test.ts`, `src/server.ts`
 - **Depends on:** T1, T2.
 - **Thinking:** xhigh
+- **Test:** `npm test -- src/ratelimit src/middleware && npm run build`
 - **Do:** Express middleware that takes a token per request, answers `429` with
   `Retry-After` when empty, mounted on `/api/*` in `src/server.ts`.
 - **Done when:** tests cover pass-through under the limit and `429` over it;

@@ -26,7 +26,7 @@ tests/test_slug.py
 
 ```bash
 [ -z "$(git status --porcelain)" ] || exit 1
-python3 "$SKILL_DIR/scripts/neon_run.py" --thinking medium "$S/briefs/T1-r1.md" "$REPO"
+python3 "$SKILL_DIR/scripts/neon_run.py" --thinking medium "$RUN_DIR/briefs/T1-r1.md" "$REPO_ROOT"
 ```
 
 ```text

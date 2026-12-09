@@ -94,13 +94,18 @@ def main() -> int:
     a = ap.parse_args()
 
     workdir = a.workdir.resolve()
+    if not workdir.is_dir():
+        ap.error(f"workdir is not a directory: {workdir}")
     try:
         prompt = a.prompt_file.read_text()
     except OSError as e:
         ap.error(f"cannot read brief: {e}")
     git_dir = git(workdir, "rev-parse", "--absolute-git-dir")
     state = Path(git_dir) / "neon-build" if git_dir else Path(os.environ.get("TMPDIR", "/tmp")) / "neon-build"
-    (state / "agy-logs").mkdir(parents=True, exist_ok=True)
+    try:
+        (state / "agy-logs").mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        ap.error(f"cannot create state dir (a sandbox blocking .git?): {e}")
     log_file = state / "agy-logs" / f"{time.strftime('%Y%m%dT%H%M%S')}-{a.thinking}.log"
     try:
         cmd = build_command(a.thinking, prompt, str(log_file), a.timeout, a.conversation, not a.no_sandbox)
@@ -114,7 +119,8 @@ def main() -> int:
     after_idx = max_gen_idx(a.conversation)
     start = time.monotonic()
     try:
-        r = subprocess.run(cmd, cwd=workdir, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+        r = subprocess.run(cmd, cwd=workdir, stdin=subprocess.DEVNULL, capture_output=True,
+                           text=True, errors="replace")
     except FileNotFoundError:
         print("neon_run: agy not found on PATH; install the Antigravity CLI first", file=sys.stderr)
         return 5
@@ -146,7 +152,7 @@ def main() -> int:
         code = 4
 
     print(out.get("response") or out.get("error") or r.stderr[-2000:])
-    usage = out.get("usage") or {}
+    usage = out.get("usage") if isinstance(out.get("usage"), dict) else {}
     line = (f"NEON-RUN model=gemini-4-neon-{a.thinking} level={a.thinking} "
             f"served={','.join(sorted(served)) or 'unknown'} served_from={source} status={out.get('status')} "
             f"agy_exit={r.returncode} exit={code} conversation={conv} secs={secs:.0f} "

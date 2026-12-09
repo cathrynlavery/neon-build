@@ -113,7 +113,12 @@ def main() -> int:
     args = parse_args()
     try:
         allowed = load_allowlist(args.allowlist)
-        changed = changed_paths(args.repo.resolve(), args.base)
+        # ls-files paths are relative to the directory given, diff paths to the top level.
+        top = subprocess.run(["git", "-C", os.fspath(args.repo), "rev-parse", "--show-toplevel"],
+                             capture_output=True, text=True)
+        if top.returncode != 0:
+            raise RuntimeError(f"not a Git worktree: {args.repo}")
+        changed = changed_paths(Path(top.stdout.strip()), args.base)
     except (RuntimeError, ValueError) as exc:
         print(f"scope check error: {exc}", file=sys.stderr)
         return 2

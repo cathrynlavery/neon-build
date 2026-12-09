@@ -13,10 +13,13 @@ You are the **orchestrator**. Gemini 4 Neon, run headless through the `agy` CLI,
 is the **coder**. You sequence the plan, write each brief, review each diff, run
 the tests, commit and open the PR. Neon writes the product code, the tests and
 the refactors. The one exception: a build-breaking fix of 5 lines or fewer is
-yours to make, named as such in the commit body.
+yours to make, named as such in the commit body. Disk state is the truth and
+chat renders it. A live instruction from the user beats the plan; note it in
+the PR body. Secrets stay out of briefs, commits and PRs.
 
-`SKILL_DIR` is the directory that holds this file. Every path below that is not
-under `$SKILL_DIR` lives in the target repository.
+`SKILL_DIR` is the absolute path of the directory that holds this file. Shell
+variables may not survive between your commands, so start each command with
+the assignments it uses (`SKILL_DIR=... RUN_DIR=...`) or write the paths out.
 
 ## Input
 
@@ -29,13 +32,13 @@ the user before any coding.
 
 ## Thinking level and escalation
 
-Default `high`; a plan task may pin its own ("Thinking: xhigh"). Pick others
-by the table in [agy.md](references/agy.md): `low` is for exact mechanical
-edits, `xhigh` for cross-cutting or security-sensitive work.
+`--thinking` (default `high`) sets the level of tasks the plan leaves unpinned;
+a task's own pin ("Thinking: xhigh") wins. [agy.md](references/agy.md) says
+which level suits which work.
 
 A round **fails** when the diff is empty, the gate is red after Neon reported
 done, or the approach needs a rewrite rather than a line note. After a failed
-round, resume the same conversation one level up (xhigh is the ceiling) with
+round, resume the same conversation one level up (xhigh retries at xhigh) with
 the failure evidence. A **nit**, a finding with an exact fix, goes back at the
 same level. After three failed rounds on one task, stop and report the diff
 and your diagnosis to the user; the coding stays with Neon.
@@ -47,13 +50,11 @@ python3 "$SKILL_DIR/scripts/neon_run.py" --thinking "$LEVEL" \
   [--conversation "$ID"] "$RUN_DIR/briefs/T1-r1.md" "$REPO_ROOT"
 ```
 
-It pins the model, puts the prompt last, closes stdin, then reads back which
-model served the round and whether HEAD moved. It prints Neon's reply, then one
-line that it also appends to `$STATE_DIR/neon-runs.log`:
-
-```text
-NEON-RUN model=gemini-4-neon-high level=high served=high served_from=db status=SUCCESS agy_exit=0 exit=0 conversation=<id> secs=41 thinking_tokens=812 head=unchanged log=<path>
-```
+It pins the model, puts the prompt last, closes stdin and stops the round
+after `--timeout` (default `30m`, or `NEON_TIMEOUT`). Then it reads back which
+model served the round and whether HEAD moved, prints Neon's reply and one
+`NEON-RUN` line (`served=`, `exit=`, `conversation=`, `head=`, `log=`), and
+appends that line to `$STATE_DIR/neon-runs.log`.
 
 | Exit | Meaning | Your move |
 | --- | --- | --- |
@@ -65,27 +66,28 @@ NEON-RUN model=gemini-4-neon-high level=high served=high served_from=db status=S
 | 5 | agy is missing or exited non-zero | Read the printed stderr; check `agy usage` |
 | 6 | The served model could not be read back | Recover by hand: [agy.md](references/agy.md), Readback |
 
-If your own shell runs in a sandbox (Codex does), approve this one command to
-run with network access and writes outside the repository; agy needs both.
+If your own shell runs in a sandbox (Codex does), approve the round runner to
+run with network access and writes outside the repository, since agy needs
+both. Writes under `.git` (run state, commits) may need approval too.
 
 ## Step 0: Preflight, once
 
 1. `agy --version`, `agy models` (lists `gemini-4-neon-<level>`), `agy usage`
-   ("Gemini Models" rows above 0%). Neon missing or out of quota: stop and tell
-   the user. Neon stays the coder unless the user picks another.
+   ("Gemini Models" above 0%). Neon missing or out of quota: stop and tell the
+   user; Neon stays the coder unless the user picks another.
 2. Ready probe at the run's level; it must exit 0:
    ```bash
-   printf 'Reply with the single word READY\n' > "${TMPDIR:-/tmp}/neon-ready.md"
-   python3 "$SKILL_DIR/scripts/neon_run.py" --thinking "$LEVEL" "${TMPDIR:-/tmp}/neon-ready.md" "${TMPDIR:-/tmp}"
+   T="${TMPDIR:-/tmp}"; printf 'Reply with the single word READY\n' > "$T/neon-ready.md"
+   python3 "$SKILL_DIR/scripts/neon_run.py" --thinking <level> "$T/neon-ready.md" "$T"
    ```
 3. Read the plan end to end: tasks, dependency order, per-task test commands,
    guardrails, branch, PR target, per-task levels.
-4. Set `REPO_ROOT` (`git rev-parse --show-toplevel`), `GIT_DIR`
-   (`git rev-parse --absolute-git-dir`, private to this worktree) and
-   `STATE_DIR="$GIT_DIR/neon-build"`. If `$STATE_DIR/current` names a run for
-   this branch, resume it: set `RUN_DIR`, reload its files, confirm its last
-   commit is `HEAD`, run the scope check, continue at the first open task. A
-   run for another branch, or one whose last commit is not `HEAD`: stop, ask.
+4. Set `REPO_ROOT` (`git rev-parse --show-toplevel`) and
+   `STATE_DIR="$(git rev-parse --absolute-git-dir)/neon-build"`, private to
+   this worktree; the repo needs one commit. If `$STATE_DIR/current` names a
+   run for this branch whose last commit is `HEAD`, resume it: set `RUN_DIR`,
+   reload its files, scope-check a dirty tree against the open task's
+   allowlist, continue at the first open task. Any other run: stop and ask.
 5. New run: `git status --porcelain` must be empty (dirty: work in a separate
    worktree, or ask). Create or check out the plan's branch, never the default
    branch. Create `RUN_DIR="$STATE_DIR/runs/<run-id>"` and write the id to
@@ -94,8 +96,7 @@ run with network access and writes outside the repository; agy needs both.
    ```text
    $STATE_DIR/
      current                  # active run id
-     neon-runs.log            # one NEON-RUN line per round (neon_run.py writes it)
-     agy-logs/                # agy's own log per round
+     neon-runs.log  agy-logs/ # written by neon_run.py
      runs/<run-id>/
        run.md                 # plan path and hash, branch, base, level policy, status
        tasks.md               # per task: goal, verbatim plan excerpt, levels, commit
@@ -104,19 +105,21 @@ run with network access and writes outside the repository; agy needs both.
        briefs/T1-r1.md
    ```
 6. Fill `tasks.md` and the allowlists for every task, show the user the ordered
-   tasks with their levels in one short message, and start.
+   tasks with their levels in one short message, and start. Amend an allowlist
+   only before Neon touches the file, with the reason in `tasks.md`.
 
 ## Step 1: Per task
 
-1. **Claim.** Launch only from a clean tree. Put the check in the same command
-   as the round: `[ -z "$(git status --porcelain)" ] || { echo dirty >&2; exit 1; }`.
+1. **Claim.** A task's first round starts from a clean tree, checked in the
+   same command: `[ -z "$(git status --porcelain)" ] && python3 .../neon_run.py ...`.
+   Correction rounds run on top of Neon's uncommitted work.
 2. **Brief.** Fill [neon-brief.md](references/neon-brief.md) into
    `$RUN_DIR/briefs/<task>-r1.md` and run the round. Keep the `conversation=` id.
-3. **Verify, then review.** Neon's reply is a claim; agy reports success with
-   or without a diff.
+3. **Verify, then review.** agy reports success with or without a diff.
    - The `NEON-RUN` line shows `exit=0`.
    - `git status --porcelain` is not empty. Empty: a failed round.
-   - The scope check passes; non-zero is a hard stop:
+   - The scope check passes. Non-zero is a hard stop: report it to the user
+     and leave the files and the allowlist as they are.
      ```bash
      python3 "$SKILL_DIR/scripts/check_scope.py" --repo "$REPO_ROOT" \
        --allowlist "$RUN_DIR/allowlists/<task>.txt"
@@ -128,11 +131,13 @@ run with network access and writes outside the repository; agy needs both.
    - Open the tests Neon says it wrote; confirm they exist and assert behaviour.
    - Findings go in `briefs/<task>-r<n>.md` with evidence, run with
      `--conversation <id>` at the level the escalation rule gives.
-4. **Gate.** Run the plan's test and build commands yourself. Red: back to
-   step 3 with the output, as a failed round. Commit only on green.
+4. **Gate.** Run the task's test command yourself (the plan's full gate when
+   the task names none). Red: back to step 3 with the output, as a failed
+   round. Commit only on green.
 5. **Commit.** Re-run the scope check, `git add` the task's paths by name, and
    commit `<type>: <imperative summary>` with a body: what changed, why, the
-   gate evidence, `Neon level: r1 high, r2 xhigh`. Credit no tool or model.
+   gate evidence and `Neon level: r1 high, r2 xhigh`. That line is the only
+   mention of a model: no co-author or "generated with" lines.
 6. **Ledger.** Append the public surface this task created to `interfaces.md`
    from the committed source (signatures, types, routes, config keys, paths),
    tagged with task id and commit; or "no public interface changes".
@@ -142,21 +147,16 @@ run with network access and writes outside the repository; agy needs both.
 ## Step 2: Finish
 
 1. Run the full gate once more: all tests, the build, any lint the plan names.
-2. `git pull --rebase`, `git push` (never forced), and confirm `git status` is
-   up to date.
-3. Open one PR for the plan (`gh pr create`, `glab mr create`, or the compare
-   URL). Body: context, a table of task, commit and Neon levels, test evidence,
-   out of scope, follow-ups.
+2. `git fetch`, `git rebase origin/<base>`, rerun the gate if the rebase moved
+   anything, then `git push -u origin <branch>` (never forced).
+3. Open one PR against the plan's target: `gh pr create --base <target>`,
+   `glab mr create --target-branch <target>`, or `<repo>/compare/<target>...<branch>`.
+   Body: context, a table of task, commit and Neon levels, test evidence, out
+   of scope, follow-ups.
 4. Stay with the PR: each review finding becomes a correction round through
-   the same loop, until it merges or the user takes it over.
+   the same loop, until it merges or the user takes it over. A committed task
+   that later tasks built on turned out wrong gets fixed forward, as a new task.
 5. Mark `run.md` complete with the final commit, gate evidence and PR URL, and
    report: tasks done or blocked, commits, levels, PR URL, anything deferred.
-
-## Rails
-
-- Disk state is the truth; chat renders it. Secrets stay out of all of it.
-- A live instruction from the user beats the plan; note it in the PR body.
-- A committed task that later tasks built on turned out wrong: fix forward.
-- Amend an allowlist only before Neon touches the file; log why in `tasks.md`.
 
 [walkthrough.md](references/walkthrough.md) traces a real two-task run.

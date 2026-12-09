@@ -26,6 +26,9 @@ agy --dangerously-skip-permissions --sandbox --model gemini-4-neon-<level> \
   orchestrator reviews every diff and runs the scope check.
 - `--sandbox` blocks terminal writes into `.git` (a `git commit` from Neon fails
   on `index.lock: Operation not permitted`) and terminal reads of `~/.config`.
+  agy also lets the model retry a command with `BypassSandbox: true`, and with
+  every permission approved that retry may run. The HEAD guard (exit 4) is the
+  check that holds either way.
   It does not fence agy's own file tools: a probe write to `../outside.txt`
   succeeded. The scope check only sees the repository, so every brief says
   "write files only inside this repository".
