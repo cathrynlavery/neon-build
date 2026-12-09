@@ -1,0 +1,13 @@
+{
+  "name": "neon-build",
+  "version": "2.0.0",
+  "description": "Execute an approved plan with Gemini 4 Neon as the coder: one task per commit, tests before every commit, one PR.",
+  "author": {
+    "name": "Cathryn Lavery",
+    "url": "https://github.com/cathrynlavery"
+  },
+  "homepage": "https://github.com/cathrynlavery/neon-build",
+  "repository": "https://github.com/cathrynlavery/neon-build",
+  "license": "MIT",
+  "keywords": ["gemini", "antigravity", "agy", "orchestration", "code-review", "test-gate"]
+}

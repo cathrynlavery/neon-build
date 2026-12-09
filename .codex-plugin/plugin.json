@@ -1,0 +1,23 @@
+{
+  "name": "neon-build",
+  "version": "2.0.0",
+  "description": "Execute an approved plan with Gemini 4 Neon as the coder: one task per commit, tests before every commit, one PR.",
+  "author": {
+    "name": "Cathryn Lavery",
+    "url": "https://github.com/cathrynlavery"
+  },
+  "homepage": "https://github.com/cathrynlavery/neon-build",
+  "repository": "https://github.com/cathrynlavery/neon-build",
+  "license": "MIT",
+  "keywords": ["gemini", "antigravity", "agy", "orchestration", "code-review", "test-gate"],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Neon Build",
+    "shortDescription": "Execute a plan with Gemini 4 Neon as the coder, one task per commit.",
+    "longDescription": "Your agent orchestrates: it sequences an approved plan, briefs Gemini 4 Neon through the agy CLI to write the code, checks which model served each round, reviews every diff, runs the tests before each commit and opens one PR at the end.",
+    "developerName": "Cathryn Lavery",
+    "category": "Developer Tools",
+    "capabilities": ["Read", "Write", "Edit", "Bash"],
+    "websiteURL": "https://github.com/cathrynlavery/neon-build"
+  }
+}

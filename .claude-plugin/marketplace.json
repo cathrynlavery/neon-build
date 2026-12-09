@@ -1,0 +1,19 @@
+{
+  "name": "neon-build",
+  "owner": {
+    "name": "Cathryn Lavery",
+    "url": "https://github.com/cathrynlavery"
+  },
+  "metadata": {
+    "description": "Execute an approved plan with Gemini 4 Neon as the coder."
+  },
+  "plugins": [
+    {
+      "name": "neon-build",
+      "source": "./",
+      "version": "2.0.0",
+      "description": "Execute an approved plan with Gemini 4 Neon as the coder: one task per commit, tests before every commit, one PR.",
+      "category": "development"
+    }
+  ]
+}
